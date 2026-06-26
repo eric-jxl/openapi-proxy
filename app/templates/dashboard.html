@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenAPI Proxy Dashboard</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; color: #111; }
+    .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .card { border: 1px solid #ddd; border-radius: 10px; padding: 12px; }
+    .card h3 { margin: 0 0 8px; font-size: 14px; color: #555; }
+    .card p { margin: 0; font-size: 24px; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #eee; padding: 8px; font-size: 13px; text-align: left; }
+    th { background: #fafafa; position: sticky; top: 0; }
+    .small { color: #666; font-size: 12px; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <h1>OpenAPI Proxy Dashboard</h1>
+  <div class="small">每 5 秒自动刷新。查看 token 消耗和上下文长度。</div>
+
+  <div class="grid">
+    <div class="card"><h3>请求总数</h3><p id="request_count">{{ summary.request_count }}</p></div>
+    <div class="card"><h3>成功请求</h3><p id="success_count">{{ summary.success_count }}</p></div>
+    <div class="card"><h3>失败请求</h3><p id="error_count">{{ summary.error_count }}</p></div>
+    <div class="card"><h3>Total Tokens</h3><p id="total_tokens">{{ summary.total_tokens }}</p></div>
+    <div class="card"><h3>Prompt Tokens</h3><p id="prompt_tokens">{{ summary.prompt_tokens }}</p></div>
+    <div class="card"><h3>Completion Tokens</h3><p id="completion_tokens">{{ summary.completion_tokens }}</p></div>
+    <div class="card"><h3>平均上下文 Tokens(估算)</h3><p id="avg_context_tokens">{{ '%.2f'|format(summary.avg_context_tokens) }}</p></div>
+  </div>
+
+  <h2>最近请求</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>时间</th>
+        <th>方法</th>
+        <th>路径</th>
+        <th>模型</th>
+        <th>状态码</th>
+        <th>Prompt</th>
+        <th>Completion</th>
+        <th>Total</th>
+        <th>上下文(估算)</th>
+        <th>上下文字符</th>
+        <th>延迟(ms)</th>
+      </tr>
+    </thead>
+    <tbody id="logs-body">
+      {% for item in logs %}
+      <tr>
+        <td>{{ item.created_at }}</td>
+        <td>{{ item.method }}</td>
+        <td>{{ item.path }}</td>
+        <td>{{ item.model or '' }}</td>
+        <td>{{ item.status_code }}</td>
+        <td>{{ item.prompt_tokens or '' }}</td>
+        <td>{{ item.completion_tokens or '' }}</td>
+        <td>{{ item.total_tokens or '' }}</td>
+        <td>{{ item.estimated_context_tokens or '' }}</td>
+        <td>{{ item.context_chars or '' }}</td>
+        <td>{{ item.latency_ms or '' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <script>
+    async function refresh() {
+      const summaryResp = await fetch('/api/dashboard/summary');
+      const summary = await summaryResp.json();
+      document.getElementById('request_count').textContent = summary.request_count;
+      document.getElementById('success_count').textContent = summary.success_count;
+      document.getElementById('error_count').textContent = summary.error_count;
+      document.getElementById('total_tokens').textContent = summary.total_tokens;
+      document.getElementById('prompt_tokens').textContent = summary.prompt_tokens;
+      document.getElementById('completion_tokens').textContent = summary.completion_tokens;
+      document.getElementById('avg_context_tokens').textContent = Number(summary.avg_context_tokens).toFixed(2);
+
+      const logsResp = await fetch('/api/dashboard/logs?limit=30');
+      const logs = await logsResp.json();
+      const tbody = document.getElementById('logs-body');
+      tbody.innerHTML = logs.map(item => `
+        <tr>
+          <td>${item.created_at}</td>
+          <td>${item.method}</td>
+          <td>${item.path}</td>
+          <td>${item.model ?? ''}</td>
+          <td>${item.status_code}</td>
+          <td>${item.prompt_tokens ?? ''}</td>
+          <td>${item.completion_tokens ?? ''}</td>
+          <td>${item.total_tokens ?? ''}</td>
+          <td>${item.estimated_context_tokens ?? ''}</td>
+          <td>${item.context_chars ?? ''}</td>
+          <td>${item.latency_ms ?? ''}</td>
+        </tr>
+      `).join('');
+    }
+
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>
